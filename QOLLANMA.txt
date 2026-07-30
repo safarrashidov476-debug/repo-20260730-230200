@@ -1,0 +1,104 @@
+TELEGRAM ASOSIDA ACCESSIBILITY FORK - AVTOMATIK BUILD QO'LLANMASI (v3)
+=======================================================================
+
+BU VERSIYADA NIMA O'ZGARDI (v1'ga nisbatan):
+1. YANGI: Ilova endi rasmiy Telegram nomi/paketi bilan CHIQMAYDI - avtomatik
+   ravishda o'z nomi, paket identifikatori va ikonkasi bilan qurilishga
+   majburlangan (rebrand_config.txt orqali). Bu Telegram'ning o'zi ochiq
+   kod litsenziyasida qo'ygan shartga rioya qilish uchun kerak.
+2. Imzolash kaliti (keystore) yana avtomatik yaratilib repo'ga saqlanadi
+   (siz PRIVATE repo ekanini tasdiqladingiz) - lekin endi tasodifiy
+   kuchli parol bilan, "telegram123" kabi qattiq kodlangan zaif parol
+   emas.
+3. Avvalgi 4 ta accessibility patch o'zgarishsiz qoldi:
+   - Nomlanish tartibi (ism, keyin "bot"/"kanal"/"guruh")
+   - Ulashish tugmasini TalkBack'dan yashirish
+   - Fayl yuklash foizini e'lon qilish + yuklab olish tugaganda tovush
+   - Kanal postlarida "Muhokamani ko'rish" menyu bandi
+4. YANGI (blindGram'dan ilhomlangan, BEST-EFFORT - pastga qarang):
+   - "ID nusxalash" tugmasi (profil more-options menyusida)
+   - Xabar holati (yuborilmoqda/yuborildi/o'qildi/xato) e'lon qilinishi
+   - O'z xabaringiz uchun "yuklab olindi" e'loni o'chirilgan
+   - Yuboruvchi ismini o'chirish/yoqish sozlamasi (chat more-options menyusida)
+
+MUHIM - 4-band haqida ESLATMA:
+Bu 4 ta yangi patch DrKLO/Telegram manba kodiga to'g'ridan-to'g'ri
+qarab emas, balki bilim asosida yozilgan. Ular xavfsiz - agar kutilgan
+kod topilmasa, shunchaki "OGOHLANTIRISH" chiqarib o'sha o'zgarishni
+o'tkazib yuboradi, build to'xtamaydi. Build tugagach, Actions logini
+oching va "OGOHLANTIRISH" so'zini qidiring - agar biror patch
+o'tkazib yuborilgan bo'lsa, o'sha faylning tegishli qismini (masalan
+ProfileActivity.java'dagi "add_shortcut" atrofi) menga yuboring,
+patchni aniq moslashtirib beraman.
+
+SIZDAN TALAB QILINADIGAN QADAMLAR:
+
+1) api_id va api_hash
+   api_config.txt allaqachon to'ldirilgan (avvalgi zip'dan olindi).
+   Agar boshqa ilova sifatida qayta ro'yxatdan o'tkazmoqchi bo'lsangiz,
+   https://my.telegram.org saytidan yangisini oling va shu faylni yangilang.
+
+2) rebrand_config.txt - ILOVA NOMI VA PAKETI (MAJBURIY)
+   Fayl allaqachon quyidagicha to'ldirilgan, xohlasangiz o'zgartiring:
+
+     APP_ID=uz.a11ygram.messenger
+     APP_NAME=A11yGram
+     ICON_LETTER=A
+
+   APP_ID - Google Play'da yagona bo'lishi kerak (agar u yerga chiqarmoqchi
+   bo'lsangiz), shuning uchun o'zingizga tegishli domenni teskari qilib
+   yozing (masalan sizning saytingiz mysite.uz bo'lsa: uz.mysite.messenger).
+
+3) IMZOLASH KALITI (KEYSTORE) - TO'LIQ AVTOMATIK (faqat PRIVATE repo uchun)
+
+   Hech narsa qilishingiz shart emas. Birinchi build'da workflow o'zi
+   kuchli tasodifiy parol bilan keystore yaratadi va uni
+   `my-files/release.keystore` + `my-files/release.keystore.password`
+   fayllari sifatida REPO'GA saqlaydi (avtomatik commit qiladi).
+   Keyingi barcha buildlar shu bilan imzolanadi, shuning uchun
+   yangilanishlar eski ilova ustiga to'g'ridan-to'g'ri o'rnatiladi.
+
+   MUHIM: bu FAQAT repo PRIVATE bo'lgani uchun xavfsiz - kalitni faqat
+   siz ko'rasiz. Agar kelajakda repo'ni PUBLIC qilmoqchi bo'lsangiz:
+     - avval `release.keystore` va `release.keystore.password`
+       fayllarini repo TARIXIDAN butunlay o'chiring (masalan
+       `git filter-repo` yoki yangi, toza repo bilan boshlang),
+     - keyin yangi keystore yarating va ilovani shu bilan qayta
+       imzolang.
+   Aks holda, hozirgi kalit ko'rinib qoladi va istalgan odam sizning
+   ilovangiz nomidan (xuddi shu imzo bilan) o'z build'ini chiqarishi
+   mumkin bo'lib qoladi.
+
+4) google-services.json (ixtiyoriy - push-bildirishnoma uchun)
+   Bo'lmasa ham ilova ishlayveradi.
+
+5) Settings -> Actions -> General -> "Workflow permissions" ->
+   "Read and write permissions" - Release yaratish uchun kerak.
+
+REPO ILDIZIGA YUKLANADIGAN FAYLLAR (BARCHASI BU ZIP ICHIDA):
+- api_config.txt
+- rebrand_config.txt
+- patch_dialogcell.py
+- patch_sharebutton.py
+- patch_progress.py
+- patch_viewdiscussion.py
+- patch_rebrand.py
+- generate_icon.py
+- patch_copy_id.py
+- patch_message_status.py
+- patch_no_download_announce_own.py
+- patch_sender_name_toggle.py
+- .github/ papkasi (workflow bilan)
+- google-services.json (ixtiyoriy, alohida qo'shasiz)
+
+BUILD VARIANTI HAQIDA ESLATMA:
+Workflow "assembleAfatRelease" buyrug'ini ishlatadi. Agar bu xato
+bersa, Actions logida "assemble" so'zi bilan boshlanadigan variant
+nomlarini toping va workflow faylidagi shu qatorni moslashtiring:
+    run: ./gradlew assembleAfatRelease --stacktrace
+
+ESLATMA - ILOVANI TARQATISH:
+Ilova endi o'z nomi/paketi bilan chiqqani uchun, uni boshqalarga
+tarqatganingizda ham norasmiy, mustaqil accessibility fork ekanini
+tavsifda aniq yozing (masalan: "DrKLO/Telegram ochiq kodiga asoslangan,
+norasmiy accessibility-yo'naltirilgan client").

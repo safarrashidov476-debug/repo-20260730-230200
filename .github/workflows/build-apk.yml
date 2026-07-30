@@ -1,0 +1,234 @@
+name: Telegram accessibility fork - avtomatik build
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Sizning repo fayllaringizni olish
+        uses: actions/checkout@v4
+        with:
+          path: my-files
+
+      - name: Telegram manba kodini yuklab olish
+        run: git clone --recursive https://github.com/DrKLO/Telegram.git telegram-src
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: NDK o'rnatish
+        run: sdkmanager --install "ndk;25.2.9519653"
+
+      - name: Build-tools o'rnatish (imzolash uchun)
+        run: sdkmanager --install "build-tools;34.0.0"
+
+      # ============================================================
+      # api_id / api_hash
+      # ============================================================
+      - name: api_id / api_hash ni joylashtirish
+        run: |
+          if [ -f my-files/api_config.txt ]; then
+            API_ID=$(grep API_ID my-files/api_config.txt | cut -d'=' -f2)
+            API_HASH=$(grep API_HASH my-files/api_config.txt | cut -d'=' -f2)
+            BUILDVARS="telegram-src/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
+            sed -i "s/public static int APP_ID = [0-9]*;/public static int APP_ID = ${API_ID};/" "$BUILDVARS"
+            sed -i "s/public static String APP_HASH = \"[^\"]*\";/public static String APP_HASH = \"${API_HASH}\";/" "$BUILDVARS"
+            echo "api_id/api_hash muvaffaqiyatli qo'shildi"
+          else
+            echo "OGOHLANTIRISH: my-files/api_config.txt topilmadi - api_id/api_hash o'rnatilmadi, build ishlamasligi mumkin!"
+          fi
+
+      # ============================================================
+      # REBREND - MAJBURIY QADAM
+      # Ilova rasmiy Telegram nomi/paketi bilan chiqmasligi uchun.
+      # my-files/rebrand_config.txt faylida quyidagilar bo'lishi kerak:
+      #   APP_ID=uz.a11ygram.messenger
+      #   APP_NAME=A11yGram
+      #   ICON_LETTER=A
+      # ============================================================
+      - name: Ilova nomi va paketini rasmiy Telegram'dan ajratish
+        run: |
+          if [ ! -f my-files/rebrand_config.txt ]; then
+            echo "XATO: my-files/rebrand_config.txt topilmadi. Build to'xtatildi - "
+            echo "ilova rebrend qilinmasdan rasmiy Telegram nomi bilan chiqishi mumkin emas."
+            exit 1
+          fi
+          NEW_APP_ID=$(grep APP_ID my-files/rebrand_config.txt | cut -d'=' -f2 | tr -d '\r' | xargs)
+          NEW_APP_NAME=$(grep APP_NAME my-files/rebrand_config.txt | cut -d'=' -f2 | tr -d '\r' | xargs)
+          python3 my-files/patch_rebrand.py telegram-src "$NEW_APP_ID" "$NEW_APP_NAME"
+
+      - name: Google Services (push xabarnomalar) plaginini o'chirish
+        run: |
+          python3 my-files/patch_remove_google_services.py telegram-src
+
+      - name: Ilova ikonkasini almashtirish
+        run: |
+          pip install pillow 2>/dev/null || pip install --user pillow 2>/dev/null || pip install --break-system-packages pillow
+          ICON_LETTER=$(grep ICON_LETTER my-files/rebrand_config.txt | cut -d'=' -f2 || echo "A")
+          python3 my-files/generate_icon.py telegram-src "${ICON_LETTER:-A}"
+
+      # ============================================================
+      # ACCESSIBILITY PATCHLARI
+      # ============================================================
+      - name: DialogCell.java - nomlanish tartibini tuzatish
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java"
+          python3 my-files/patch_dialogcell.py "$FILE"
+
+      - name: ChatMessageCell.java - ulashish tugmasini yashirish
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java"
+          python3 my-files/patch_sharebutton.py "$FILE"
+
+      - name: ChatMessageCell.java - yuklash progressini e'lon qilish + tovush
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java"
+          python3 my-files/patch_progress.py "$FILE"
+
+      - name: ChatActivity.java - Muhokamani ko'rish menyu bandi
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
+          python3 my-files/patch_viewdiscussion.py "$FILE"
+
+      # ---- YANGI: blindGram'dan ilhomlangan qo'shimcha funksiyalar ----
+      # Bularning har biri BEST-EFFORT patch - manba kodi to'g'ridan-to'g'ri
+      # tekshirilmagan, shuning uchun mos kelmasa xavfsiz o'tkazib yuboriladi
+      # (build to'xtamaydi). Actions logidagi "OGOHLANTIRISH" xabarlarini
+      # tekshirib chiqing.
+
+      - name: "'Yuklab olindi' e'lonini o'z xabarlar uchun o'chirish"
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java"
+          python3 my-files/patch_no_download_announce_own.py "$FILE"
+
+      - name: "Xabar holati (yuborildi/o'qildi) e'lon qilish"
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java"
+          python3 my-files/patch_message_status.py "$FILE"
+
+      - name: "'ID nusxalash' tugmasi"
+        run: |
+          FILE="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java"
+          python3 my-files/patch_copy_id.py "$FILE"
+
+      - name: "Yuboruvchi ismini o'chirish sozlamasi"
+        run: |
+          CHAT_ACTIVITY="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java"
+          CHAT_CELL="telegram-src/TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java"
+          python3 my-files/patch_sender_name_toggle.py "$CHAT_ACTIVITY" "$CHAT_CELL" telegram-src
+
+      # ============================================================
+      # IMZOLASH - avtomatik, faqat BIRINCHI marta yaratiladi va
+      # repo'ning o'ziga saqlanadi (my-files/release.keystore).
+      #
+      # BU FAQAT PRIVATE REPO UCHUN XAVFSIZ. Agar repo'ni keyinchalik
+      # public qilsangiz, avval release.keystore faylini repo
+      # tarixidan butunlay olib tashlang (masalan git filter-repo
+      # bilan) va yangi kalit bilan qayta imzolang - aks holda
+      # istalgan odam shu kalit bilan sizning nomingizdan build
+      # chiqarishi mumkin bo'ladi.
+      # ============================================================
+      - name: Imzolash kaliti (keystore) tayyorlash
+        run: |
+          if [ ! -f my-files/release.keystore ]; then
+            echo "Kalit topilmadi - yangi kalit yaratilmoqda (faqat bir marta)..."
+            KEYSTORE_PW=$(openssl rand -base64 18)
+            keytool -genkeypair -v \
+              -keystore my-files/release.keystore \
+              -alias myapp \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KEYSTORE_PW" -keypass "$KEYSTORE_PW" \
+              -dname "CN=$(grep APP_NAME my-files/rebrand_config.txt | cut -d'=' -f2), OU=Personal, O=Personal, L=Tashkent, S=Tashkent, C=UZ"
+            echo "$KEYSTORE_PW" > my-files/release.keystore.password
+            cd my-files
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add release.keystore release.keystore.password
+            git commit -m "Avtomatik: imzolash kaliti yaratildi"
+            git push
+          else
+            echo "Kalit allaqachon mavjud - shu kalit ishlatiladi."
+          fi
+
+      - name: gradlew huquqi
+        run: chmod +x ./gradlew
+        working-directory: telegram-src
+
+      - name: APK yig'ish (faqat asosiy versiya)
+        run: ./gradlew :TMessagesProj_App:assembleAfatRelease --stacktrace
+        working-directory: telegram-src
+
+      - name: APK'ni topish
+        id: find_apk
+        run: |
+          echo "TMessagesProj_App/build/outputs/apk ichidan qidiryapmiz:"
+          find TMessagesProj_App/build/outputs/apk -type f -name "*.apk" || true
+
+          APK_FILE=$(find TMessagesProj_App/build/outputs/apk -type f -iname "*universal*release*.apk" | head -n 1)
+          if [ -z "$APK_FILE" ]; then
+            APK_FILE=$(find TMessagesProj_App/build/outputs/apk -type f -iname "*release*.apk" | head -n 1)
+          fi
+          if [ -z "$APK_FILE" ]; then
+            APK_FILE=$(find TMessagesProj_App/build/outputs/apk -type f -name "*.apk" | head -n 1)
+          fi
+
+          if [ -z "$APK_FILE" ]; then
+            echo "XATO: TMessagesProj_App/build/outputs/apk ichida .apk fayli topilmadi!"
+            exit 1
+          fi
+
+          echo "Topilgan APK: $APK_FILE"
+          echo "apk_path=telegram-src/$APK_FILE" >> $GITHUB_OUTPUT
+        working-directory: telegram-src
+
+      - name: APK'ni tekislash va imzolash
+        id: sign_apk
+        run: |
+          BUILD_TOOLS_DIR=$(find $ANDROID_HOME/build-tools -maxdepth 1 -type d -name "34*" | sort -V | tail -n 1)
+          ZIPALIGN="$BUILD_TOOLS_DIR/zipalign"
+          APKSIGNER="$BUILD_TOOLS_DIR/apksigner"
+
+          UNSIGNED_APK="${{ steps.find_apk.outputs.apk_path }}"
+          ALIGNED_APK="aligned-unsigned.apk"
+          SIGNED_APK="myapp-signed.apk"
+          KEYSTORE_PW=$(cat my-files/release.keystore.password)
+
+          "$ZIPALIGN" -v -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+          "$APKSIGNER" sign \
+            --ks my-files/release.keystore \
+            --ks-key-alias myapp \
+            --ks-pass "pass:$KEYSTORE_PW" \
+            --key-pass "pass:$KEYSTORE_PW" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          echo "signed_apk_path=$SIGNED_APK" >> $GITHUB_OUTPUT
+
+      - name: Imzolangan APK'ni Artifacts'ga yuklash
+        uses: actions/upload-artifact@v4
+        with:
+          name: myapp-signed
+          path: ${{ steps.sign_apk.outputs.signed_apk_path }}
+
+      - name: Tayyor Release yaratish
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Tayyor imzolangan APK - build #${{ github.run_number }}"
+          files: ${{ steps.sign_apk.outputs.signed_apk_path }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

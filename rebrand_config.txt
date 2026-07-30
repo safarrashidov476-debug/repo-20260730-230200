@@ -1,0 +1,3 @@
+APP_ID=uz.a11ygram.messenger
+APP_NAME=A11yGram
+ICON_LETTER=A
